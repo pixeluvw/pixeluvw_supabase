@@ -1,0 +1,66 @@
+[package]
+name = "pixeluvw_supabase"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.70"
+description = "A production-ready, high-performance Supabase SDK for Rust with middleware, retry logic, and Arc<Inner> architecture"
+license = "MIT"
+repository = "https://github.com/pixeluvw/pixeluvw_supabase"
+documentation = "https://docs.rs/pixeluvw_supabase"
+homepage = "https://github.com/pixeluvw/pixeluvw_supabase"
+readme = "README.md"
+keywords = ["supabase", "database", "postgres", "api", "sdk"]
+categories = ["database", "api-bindings", "web-programming"]
+authors = ["pixeluvw"]
+exclude = [".env", ".env.*", "target/", ".git/"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[features]
+default = ["auth", "storage", "functions", "realtime"]
+auth = ["dep:chrono"]
+storage = ["dep:mime_guess"]
+functions = []
+realtime = [
+    "dep:tokio-tungstenite",
+    "dep:futures-util",
+    "dep:tokio-stream",
+    "dep:rand",
+]
+
+[dependencies]
+reqwest = { version = "0.11", features = ["json", "rustls-tls", "multipart"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.0", features = ["full"] }
+thiserror = "1.0"
+url = "2.4"
+log = "0.4"
+dotenv = "0.15.0"
+uuid = { version = "1.0", features = ["serde", "v4"] }
+
+# Optional dependencies governed by features
+chrono = { version = "0.4", features = ["serde"], optional = true }
+mime_guess = { version = "2.0", optional = true }
+tokio-tungstenite = { version = "0.20", features = [
+    "rustls-tls-native-roots",
+], optional = true }
+futures-util = { version = "0.3", optional = true }
+rand = { version = "0.8", optional = true }
+tokio-stream = { version = "0.1.17", features = ["time"], optional = true }
+
+# Generator CLI dependencies
+clap = { version = "4.4", features = ["derive", "env"] }
+anyhow = "1.0"
+convert_case = "0.6"
+
+
+[dev-dependencies]
+tokio-test = "0.4"
+wiremock = "0.5"
+
+[[bin]]
+name = "pixeluvw-gen"
+path = "src/bin/pixeluvw-gen/main.rs"
