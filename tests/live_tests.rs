@@ -128,3 +128,38 @@ async fn test_live_auth_health_check() {
     };
     assert!(client.auth_header().contains("Bearer"));
 }
+
+#[tokio::test]
+async fn test_live_schema_fetching() {
+    let client = match get_live_client() {
+        Some(c) => c,
+        None => return,
+    };
+
+    // 1. Initial state: no schema
+    assert!(client.get_schema().is_none());
+
+    // 2. Initialize
+    let init_res = client.initialize().await;
+    assert!(init_res.is_ok(), "Initialize failed: {:?}", init_res.err());
+
+    // 3. Check schema
+    let schema = client.get_schema();
+    assert!(schema.is_some());
+    let schema = schema.unwrap();
+
+    println!("Found {} tables", schema.tables.len());
+
+    // 4. Verify specific known table (countries or users from other tests)
+    // We expect at least one table if the project is set up for other tests
+    if let Some(table) = schema.tables.get("countries") {
+        println!(
+            "Found countries table with {} columns",
+            table.properties.len()
+        );
+        assert!(table.properties.contains_key("id"));
+        assert!(table.properties.contains_key("name"));
+    } else {
+        println!("'countries' table not found, but schema fetch worked.");
+    }
+}

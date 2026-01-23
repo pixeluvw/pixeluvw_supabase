@@ -1,126 +1,82 @@
 //! # pixeluvw_supabase
 //!
-//! A **production-ready**, high-performance Rust SDK for [Supabase](https://supabase.com).
+//! **A production-ready, high-performance Rust SDK for [Supabase](https://supabase.com).**
 //!
-//! ## Features
+//! Designed for reliability and improved developer experience, this crate provides a strongly-typed, fluent interface for interacting with the entire Supabase stack (Database, Auth, Realtime, Storage, and Edge Functions).
 //!
-//! - **Arc\<Inner\> Architecture** - Cheap cloning with shared connection pool
-//! - **Middleware System** - Request/response interceptors for logging, metrics, auth
-//! - **Retry with Backoff** - Automatic retry on transient failures (429, 502, 503, 504)
-//! - **Complete Auth** - Password, OTP, OAuth, session management
-//! - **Full CRUD** - Select, Insert, Update, Upsert, Delete, Count
-//! - **Storage** - Upload, download, list, delete files
-//! - **Edge Functions** - Invoke Supabase Edge Functions
-//! - **Realtime** - WebSocket subscriptions for live data
+//! > **Note:** This SDK is currently in Beta. APIs are stable but may evolve.
 //!
-//! ## Quick Start
+//! ## ✨ Features
 //!
-//! ### Using Environment Variables (Recommended)
+//! - **🚀 Database**: Full PostgREST support with a fluent query builder, 25+ filters, and strong typing.
+//! - **🔮 Schema Introspection**: Unique capability to fetch remote schema metadata at runtime and generate Rust structs.
+//! - **🔐 Auth**: Complete authentication suite including Email/Password, OAuth, OTP, MFA, and Admin API.
+//! - **⚡ Realtime**: Robust WebSocket client for listening to database changes (INSERT, UPDATE, DELETE), presence, and broadcast.
+//! - **📦 Storage**: Simple API for file uploads, downloads, and signed URL generation.
+//! - **serverless Functions**: Invoke Edge Functions seamlessly.
+//! - **🛡️ Enterprise Ready**: Built-in middleware support, automatic retries with exponential backoff, and robust error handling.
 //!
-//! Create a `.env` file in your project root:
+//! ## 🚀 Quick Start
 //!
-//! ```text
+//! ### A. Setup Environment
+//!
+//! Create a `.env` file (ensure it's in your `.gitignore`):
+//!
+//! ```env
 //! SUPABASE_URL=https://your-project.supabase.co
 //! SUPABASE_KEY=your-anon-key
 //! ```
 //!
-//! Then load credentials automatically:
+//! ### B. Basic Usage
 //!
 //! ```rust,no_run
-//! use pixeluvw_supabase::SupabaseClient;
+//! use pixeluvw_supabase::{supabase, SupabaseClient};
 //!
 //! #[tokio::main]
 //! async fn main() -> Result<(), Box<dyn std::error::Error>> {
-//!     // Load from .env automatically
-//!     let client = SupabaseClient::from_env()?;
+//!     dotenv::dotenv().ok();
 //!
-//!     // Make queries
+//!     // Initialize the client (automatically loads from env)
+//!     let client = supabase!()?;
+//!
+//!     // Perform a query
 //!     let users: Vec<serde_json::Value> = client
 //!         .from("users")
 //!         .select("*")
-//!         .limit(10)
+//!         .eq("status", "active")
+//!         .limit(5)
 //!         .execute()
 //!         .await?;
+//!
+//!     println!("Users: {:?}", users);
 //!
 //!     Ok(())
 //! }
 //! ```
 //!
-//! ### Manual Configuration
-//!
-//! ```rust,no_run
-//! use pixeluvw_supabase::{SupabaseClient, ClientConfig};
-//!
-//! let config = ClientConfig {
-//!     timeout_secs: 60,
-//!     max_retries: 5,
-//!     retry_base_delay_ms: 200,
-//! };
-//!
-//! let client = SupabaseClient::with_config(
-//!     "https://your-project.supabase.co",
-//!     "your-anon-key",
-//!     config
-//! )?;
-//! # Ok::<(), pixeluvw_supabase::SupaError>(())
-//! ```
-//!
-//! ## Middleware System
-//!
-//! Add custom interceptors for logging, metrics, or request modification:
-//!
-//! ```rust,no_run
-//! use pixeluvw_supabase::{SupabaseClient, Middleware, RequestContext};
-//! use std::sync::Arc;
-//!
-//! struct LoggingMiddleware;
-//!
-//! impl Middleware for LoggingMiddleware {
-//!     fn on_request(&self, ctx: &RequestContext) {
-//!         println!("→ {} {}", ctx.method, ctx.url);
-//!     }
-//!     
-//!     fn on_response(&self, ctx: &RequestContext, status: u16, duration_ms: u64) {
-//!         println!("← {} {} ({}ms)", ctx.method, status, duration_ms);
-//!     }
-//! }
-//!
-//! let client = SupabaseClient::from_env()?
-//!     .with_middleware(Arc::new(LoggingMiddleware));
-//! # Ok::<(), pixeluvw_supabase::SupaError>(())
-//! ```
-//!
 //! ## Security
 //!
-//! **Never hardcode credentials!** Always use environment variables:
+//! **Never hardcode credentials!** Use environment variables:
 //!
-//! - Use `SupabaseClient::from_env()` (loads from `SUPABASE_URL` and `SUPABASE_KEY`)
-//! - Or load from `.env` files using the `dotenv` crate
-//! - Add `.env` to your `.gitignore`
-//!
-//! ## Modules
-//!
-//! - [`auth`] - Authentication (sign in, sign up, OAuth, sessions)
-//! - [`core`] - Core client and query builder
-//! - [`error`] - Error types
-//! - [`functions`] - Edge Functions client
-//! - [`realtime`] - WebSocket realtime subscriptions
-//! - [`storage`] - File storage operations
+//! - `SUPABASE_URL` — Your project URL
+//! - `SUPABASE_KEY` — Your anon or service key
+//! - Add `.env` to `.gitignore`
 //!
 
 #[cfg(feature = "auth")]
 mod auth;
 #[cfg(feature = "auth")]
-pub mod auth_store;
-pub mod builder;
-pub mod client_builder;
-pub mod config;
+mod auth_store;
+mod builder;
+mod client_builder;
+mod config;
 mod core;
 mod error;
 #[cfg(feature = "functions")]
 mod functions;
 #[cfg(feature = "realtime")]
 mod realtime;
+mod schema;
 #[cfg(feature = "storage")]
 mod storage;
 
@@ -129,6 +85,7 @@ pub use builder::QueryBuilder;
 pub use client_builder::SupabaseClientBuilder;
 pub use config::ClientConfig;
 pub use core::{Middleware, RequestContext, SupabaseClient};
+pub use schema::{ColumnSchema, Schema, TableSchema};
 
 // Auth types
 #[cfg(feature = "auth")]

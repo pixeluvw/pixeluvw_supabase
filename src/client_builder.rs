@@ -120,6 +120,7 @@ impl SupabaseClientBuilder {
             is_service_role: self.is_service_role,
             #[cfg(feature = "auth")]
             session_store: std::sync::RwLock::new(self.session_store),
+            schema: std::sync::RwLock::new(None),
         };
 
         let client = SupabaseClient {

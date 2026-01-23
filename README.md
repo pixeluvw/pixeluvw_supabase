@@ -1,30 +1,28 @@
 # pixeluvw_supabase
 
-A high-performance Rust SDK for [Supabase](https://supabase.com) with unique features not found in other Rust Supabase clients.
-
-[![CI](https://github.com/pixeluvw/pixeluvw_supabase/actions/workflows/ci.yml/badge.svg)](https://github.com/pixeluvw/pixeluvw_supabase/actions/workflows/ci.yml)
 [![Crates.io](https://img.shields.io/crates/v/pixeluvw_supabase.svg)](https://crates.io/crates/pixeluvw_supabase)
-[![Documentation](https://docs.rs/pixeluvw_supabase/badge.svg)](https://docs.rs/pixeluvw_supabase)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Docs.rs](https://docs.rs/pixeluvw_supabase/badge.svg)](https://docs.rs/pixeluvw_supabase)
+[![License](https://img.shields.io/crates/l/pixeluvw_supabase.svg)](https://opensource.org/licenses/MIT)
 
-> **Status**: Beta - API may change. Feedback welcome!
+**A high-performance Rust SDK for [Supabase](https://supabase.com).**
 
-## 🚀 Features
+Designed for reliability and improved developer experience, this crate provides a strongly-typed, fluent interface for interacting with the entire Supabase stack (Database, Auth, Realtime, Storage, and Edge Functions).
 
-| Feature | Description |
-|---------|-------------|
-| **Arc\<Inner\> Architecture** | Cheap cloning with shared connection pool |
-| **Middleware System** | Request/response interceptors for logging, metrics, auth |
-| **Retry with Backoff** | Automatic retry on transient failures (429, 502, 503, 504) |
-| **Configurable Timeouts** | Per-client timeout configuration |
-| **Complete Auth** | Password, OTP, OAuth, session management |
-| **Full CRUD** | Select, Insert, Update, Upsert, Delete |
-| **Count Queries** | Get row counts without transferring data |
-| **Storage** | Upload, download, list, delete files |
-| **Edge Functions** | Invoke Supabase Edge Functions |
-| **Realtime** | WebSocket subscriptions for live data |
+> **Note:** This SDK is currently in Beta. APIs are stable but may evolve.
+
+## ✨ Features
+
+- **🚀 Database**: Full PostgREST support with a fluent query builder, 25+ filters, and strong typing.
+- **🔮 Schema Introspection**: Unique capability to fetch remote schema metadata at runtime and generate Rust structs.
+- **🔐 Auth**: Complete authentication suite including Email/Password, OAuth, OTP, MFA, and Admin API.
+- **⚡ Realtime**: Robust WebSocket client for listening to database changes (INSERT, UPDATE, DELETE), presence, and broadcast.
+- **📦 Storage**: Simple API for file uploads, downloads, and signed URL generation.
+- **serverless Functions**: Invoke Edge Functions seamlessly.
+- **🛡️ Enterprise Ready**: Built-in middleware support, automatic retries with exponential backoff, and robust error handling.
 
 ## 📦 Installation
+
+Add this to your `Cargo.toml`:
 
 ```toml
 [dependencies]
@@ -32,307 +30,170 @@ pixeluvw_supabase = "0.1"
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-dotenv = "0.15"  # For loading .env files
+dotenv = "0.15"
 ```
 
-## 🔐 Security: Always Use Environment Variables
+## 🚀 Quick Start
 
-**⚠️ Never hardcode credentials!** Always use environment variables.
+### 1. Setup Environment
 
-### Step 1: Create a `.env` file
+Create a `.env` file in your project root (ensure it's in your `.gitignore`):
 
-```bash
-# .env (add to .gitignore!)
+```env
 SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_KEY=your-anon-key
 ```
 
-### Step 2: Add `.env` to `.gitignore`
-
-```bash
-echo ".env" >> .gitignore
-```
-
-### Step 3: Use `from_env()` (Recommended)
+### 2. Basic Usage
 
 ```rust
-use pixeluvw_supabase::SupabaseClient;
+use pixeluvw_supabase::{supabase, SupabaseClient};
+use serde_json::json;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Load .env file (required before calling from_env)
     dotenv::dotenv().ok();
 
-    // Create client from environment variables
-    let client = SupabaseClient::from_env()?;
+    // Initialize the client (automatically loads from env)
+    let client = supabase!()?;
 
-    // Make queries
+    // Perform a query
     let users: Vec<serde_json::Value> = client
         .from("users")
         .select("*")
-        .limit(10)
+        .eq("status", "active")
+        .limit(5)
         .execute()
         .await?;
 
-    println!("Found {} users", users.len());
+    println!("Users: {:?}", users);
+
     Ok(())
 }
 ```
 
-## 🚀 Quick Start Examples
+## 📚 Guides
 
-### Select with Filters
+### Database
+
+The query builder allows you to construct complex queries with ease.
 
 ```rust
-let active_users: Vec<User> = client
-    .from("users")
-    .select("id, name, email")
-    .eq("status", "active")
-    .order("created_at", false)
-    .limit(10)
+// Select with multiple filters and ordering
+let items = client
+    .from("todos")
+    .select("id, title, is_complete")
+    .eq("user_id", "123")
+    .is_("deleted_at", "null")
+    .order("created_at", false) // descending
     .execute()
     .await?;
-```
 
-### Insert
-
-```rust
-let new_user: Vec<User> = client
-    .from("users")
-    .insert(serde_json::json!({"name": "Alice", "email": "alice@example.com"}))
+// Insert new data
+client
+    .from("todos")
+    .insert(json!({ "title": "Buy milk", "user_id": "123" }))
     .execute()
     .await?;
-```
 
-### Upsert (Insert or Update)
-
-```rust
-let upserted: Vec<User> = client
-    .from("users")
-    .upsert(serde_json::json!({"id": 1, "name": "Updated Name"}), "id")
-    .execute()
-    .await?;
-```
-
-### Count Rows
-
-```rust
-let count = client
-    .from("users")
-    .count("exact")
-    .eq("status", "active")
-    .execute_count()
-    .await?;
-
-println!("Active users: {}", count);
-```
-
-### Update
-
-```rust
-let updated: Vec<User> = client
-    .from("users")
-    .update(serde_json::json!({"name": "New Name"}))
+// Update existing data
+client
+    .from("todos")
+    .update(json!({ "is_complete": true }))
     .eq("id", 1)
     .execute()
     .await?;
 ```
 
-### Delete
+#### Supported Filters
+`eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `like`, `ilike`, `is_`, `in_`, `contains`, `contained_by`, `range_gt`, `range_gte`, `range_lt`, `range_lte`, `range_adjacent`, `overlaps`, `text_search`, `match_`, `filter`, `not`, `or`, `and`.
+
+### Authentication
+
+Handle user sessions securely.
 
 ```rust
-let deleted: Vec<User> = client
-    .from("users")
-    .delete()
-    .eq("id", 1)
-    .execute()
+// Sign in with email and password
+let session = client.auth().sign_in_with_password("user@example.com", "pass123").await?;
+
+// The client automatically attaches the access token to subsequent requests!
+// You can also access the user object:
+println!("Logged in as: {}", session.user.id);
+
+// Sign out
+client.auth().sign_out().await?;
+```
+
+**OAuth Login:**
+```rust
+let url = client.auth().sign_in_with_oauth(
+    pixeluvw_supabase::Provider::Github,
+    Some("https://myapp.com/callback"), // redirect URL
+    None, // scopes
+)?;
+// Redirect your user to `url`
+```
+
+### Realtime
+
+Subscribe to database changes instantly.
+
+```rust
+use pixeluvw_supabase::PostgresEvent;
+use tokio_stream::StreamExt;
+
+let mut channel = client
+    .realtime()
+    .channel("room-1")
+    .on_postgres_changes(
+        PostgresEvent::Insert, 
+        "public", 
+        Some("messages"), 
+        None // No filter
+    )
+    .subscribe()
     .await?;
-```
 
-## 🔧 Configuration
-
-```rust
-use pixeluvw_supabase::{SupabaseClient, ClientConfig};
-
-// dotenv::dotenv().ok(); // Automatically loaded
-
-
-let config = ClientConfig {
-    timeout_secs: 60,        // Request timeout (default: 30)
-    max_retries: 5,          // Retry attempts (default: 3)
-    retry_base_delay_ms: 200, // Base delay for backoff (default: 100)
-};
-
-// Use from_env_with_config for production
-let client = SupabaseClient::from_env_with_config(config)?;
-```
-
-## 🔌 Middleware System
-
-Add custom interceptors for logging, metrics, or request modification:
-
-```rust
-use pixeluvw_supabase::{SupabaseClient, Middleware, RequestContext};
-use std::sync::Arc;
-
-struct LoggingMiddleware;
-
-impl Middleware for LoggingMiddleware {
-    fn on_request(&self, ctx: &RequestContext) {
-        println!("→ {} {}", ctx.method, ctx.url);
-    }
-    
-    fn on_response(&self, ctx: &RequestContext, status: u16, duration_ms: u64) {
-        println!("← {} {} ({}ms)", ctx.method, status, duration_ms);
-    }
-    
-    fn on_error(&self, ctx: &RequestContext, error: &str) {
-        eprintln!("✗ {} {}: {}", ctx.method, ctx.url, error);
-    }
+// Listen for messages
+while let Some(msg) = channel.next().await {
+    println!("New event: {:?}", msg);
 }
-
-// dotenv::dotenv().ok();
-
-
-let client = SupabaseClient::from_env()?
-    .with_middleware(Arc::new(LoggingMiddleware));
 ```
 
-## 🔐 Authentication
+### Storage
+
+Manage user files.
 
 ```rust
-// dotenv::dotenv().ok();
-
-let mut client = SupabaseClient::from_env()?;
-
-// Sign in with email/password
-let session = client.auth()
-    .sign_in_with_password("user@example.com", "password")
-    .await?;
-
-// Set the auth token for subsequent requests
-client.set_auth_token(&session.access_token);
-
-// Get current user
-let user = client.auth().get_user().await?;
-```
-
-## 📁 Storage
-
-```rust
-// dotenv::dotenv().ok();
-
-let client = SupabaseClient::from_env()?;
-let storage = client.storage();
-
-// List buckets
-let buckets = storage.list_buckets().await?;
+let bucket = client.storage().from("avatars");
 
 // Upload a file
-let bucket = storage.bucket("avatars");
-bucket.upload("user-123.png", file_bytes, "image/png").await?;
+bucket.upload("user_123.png", "./local_path.png", None).await?;
 
-// Get public URL
-let url = bucket.get_public_url("user-123.png")?;
+// Get a public URL
+let url = bucket.get_public_url("user_123.png")?;
 ```
 
-## ⚡ Edge Functions
+## ⚙️ Configuration
+
+You can customize the client behavior using `ClientConfig`.
 
 ```rust
-// dotenv::dotenv().ok();
+use pixeluvw_supabase::{ClientConfig, SupabaseClient};
 
-let client = SupabaseClient::from_env()?;
+let config = ClientConfig {
+    timeout_secs: 60,
+    max_retries: 3,
+    retry_base_delay_ms: 500,
+};
 
-let result: serde_json::Value = client
-    .functions()
-    .invoke("process-payment", serde_json::json!({"amount": 100}))
-    .await?;
+let client = SupabaseClient::with_config("url", "key", config)?;
 ```
-
-## 🔄 Realtime
-
-```rust
-use futures_util::StreamExt;
-
-// dotenv::dotenv().ok();
-
-let client = SupabaseClient::from_env()?;
-
-let mut stream = client.realtime()
-    .subscribe("users")
-    .await?;
-
-while let Some(msg) = stream.next().await {
-    match msg {
-        Ok(event) => println!("Event: {:?}", event),
-        Err(e) => eprintln!("Error: {:?}", e),
-    }
-}
-```
-
-## 🏗️ Architecture
-
-This SDK uses a smart pointer pattern (`Arc<Inner>`) that provides:
-
-1. **Cheap Cloning**: Cloning the client is a pointer copy, not a deep clone
-2. **Shared Connection Pool**: All clones share the same HTTP connection pool
-3. **Thread Safety**: Safe to use across async tasks and threads
-4. **Isolated Auth State**: Each clone can have its own auth token
-
-```rust
-// dotenv::dotenv().ok();
-
-let client1 = SupabaseClient::from_env()?;
-let client2 = client1.clone(); // Cheap! Same connection pool
-
-// client1 and client2 share the HTTP connection pool
-// but can have different auth tokens
-```
-
-
-## 🧪 Testing
-
-```bash
-# Create .env file first
-cp .env.example .env
-# Edit .env with your credentials
-
-# Unit tests
-cargo test --lib
-
-# Integration tests (requires valid .env)
-cargo test --test live_integration
-
-# Run examples
-cargo run --example usage_demo
-cargo run --example middleware
-```
-
-## 📂 Project Structure
-
-```
-pixeluvw_supabase/
-├── src/
-│   ├── lib.rs          # Crate root with documentation
-│   ├── core.rs         # SupabaseClient, QueryBuilder, Middleware
-│   ├── auth.rs         # Authentication service
-│   ├── storage.rs      # File storage operations
-│   ├── functions.rs    # Edge Functions client
-│   ├── realtime.rs     # WebSocket realtime subscriptions
-│   └── error.rs        # Error types
-├── examples/
-│   ├── usage_demo.rs   # Comprehensive usage examples
-│   └── middleware.rs   # Middleware examples
-├── tests/
-│   └── live_integration.rs  # Integration tests
-├── .env.example        # Example environment file
-└── README.md
-```
-
-## 📄 License
-
-MIT License - feel free to use in your projects!
 
 ## 🤝 Contributing
 
-Contributions are welcome! Please open an issue or PR.
+Contributions are welcome! Please feel free to submit a Pull Request.
+
+## 📄 License
+
+This project is licensed under the [MIT License](LICENSE).

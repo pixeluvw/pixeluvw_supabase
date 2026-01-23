@@ -8,6 +8,7 @@ use crate::error::{Result, SupaError};
 use crate::functions::FunctionsClient;
 #[cfg(feature = "realtime")]
 use crate::realtime::RealtimeClient;
+use crate::schema::Schema;
 #[cfg(feature = "storage")]
 use crate::storage::StorageClient;
 
@@ -133,6 +134,7 @@ pub(crate) struct SupabaseInner {
     pub(crate) is_service_role: bool,
     #[cfg(feature = "auth")]
     pub(crate) session_store: std::sync::RwLock<Option<Arc<dyn crate::auth_store::SessionStore>>>,
+    pub(crate) schema: std::sync::RwLock<Option<Schema>>,
 }
 
 #[derive(Clone)]
@@ -303,6 +305,7 @@ impl SupabaseClient {
             is_service_role: false,
             #[cfg(feature = "auth")]
             session_store: std::sync::RwLock::new(None),
+            schema: std::sync::RwLock::new(None),
         };
         Ok(Self {
             inner: Arc::new(inner),
@@ -389,13 +392,18 @@ impl SupabaseClient {
         // Clone current session (use None if lock is poisoned)
         let current_session = self.inner.session.read().ok().and_then(|lock| lock.clone());
 
-        #[cfg(feature = "auth")]
         let current_store = self
             .inner
             .session_store
             .read()
             .ok()
             .and_then(|lock| lock.clone());
+
+        #[allow(unused_mut)]
+        let mut current_schema = None;
+        if let Ok(lock) = self.inner.schema.read() {
+            current_schema = lock.clone();
+        }
 
         let new_inner = SupabaseInner {
             url: self.inner.url.clone(),
@@ -407,6 +415,7 @@ impl SupabaseClient {
             is_service_role: self.inner.is_service_role,
             #[cfg(feature = "auth")]
             session_store: std::sync::RwLock::new(current_store),
+            schema: std::sync::RwLock::new(current_schema),
         };
 
         Self {
@@ -691,5 +700,54 @@ impl SupabaseClient {
             Some(s) => format!("Bearer {}", s.access_token),
             None => format!("Bearer {}", self.inner.key),
         }
+    }
+
+    /// Fetch the database schema from the PostgREST OpenAPI endpoint.
+    ///
+    /// This returns the raw schema definition. To persist it in the client for
+    /// introspection, use [`initialize`](Self::initialize).
+    pub async fn fetch_schema(&self) -> Result<Schema> {
+        // PostgREST OpenAPI spec is typically at /rest/v1/
+        let url = self.inner.url.join("rest/v1/")?;
+
+        let resp = self
+            .inner
+            .http
+            .get(url)
+            .header("apikey", &self.inner.key)
+            .header("Authorization", self.auth_header())
+            .send()
+            .await
+            .map_err(|e| SupaError::RequestError(e))?;
+
+        if !resp.status().is_success() {
+            return Err(SupaError::ApiError {
+                code: resp.status().as_u16(),
+                message: format!("Failed to fetch schema: {}", resp.status()),
+                details: None,
+            });
+        }
+
+        let schema: Schema = resp.json().await.map_err(|e| SupaError::RequestError(e))?;
+        Ok(schema)
+    }
+
+    /// Initialize the client by fetching and caching the database schema.
+    ///
+    /// This allows you to inspect tables and columns using [`get_schema`](Self::get_schema).
+    pub async fn initialize(&self) -> Result<()> {
+        let schema = self.fetch_schema().await?;
+        if let Ok(mut lock) = self.inner.schema.write() {
+            *lock = Some(schema);
+        }
+        Ok(())
+    }
+
+    /// Get the cached database schema.
+    ///
+    /// Returns `None` if [`initialize`](Self::initialize) has not been called.
+    pub fn get_schema(&self) -> Option<Schema> {
+        let lock = self.inner.schema.read().ok()?;
+        lock.clone()
     }
 }

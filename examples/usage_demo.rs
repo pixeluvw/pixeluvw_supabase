@@ -8,7 +8,7 @@
 //! SUPABASE_KEY=your-anon-key
 //! ```
 
-// use dotenv::dotenv;
+use dotenv::dotenv;
 use pixeluvw_supabase::{ClientConfig, Middleware, RequestContext, SupabaseClient};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -59,8 +59,8 @@ impl Middleware for LoggingMiddleware {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Load .env file for credentials
-    // .env is loaded automatically by SupabaseClient::from_env* methods
-    // dotenv().ok();
+    // Note: from_env() does NOT load .env automatically, so we do it here.
+    dotenv().ok();
 
     println!("🚀 pixeluvw_supabase Usage Demo\n");
     println!("{}", "=".repeat(50));

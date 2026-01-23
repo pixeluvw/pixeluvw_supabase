@@ -120,13 +120,11 @@ impl SignUpResult {
 /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
 /// dotenv::dotenv().ok();
 /// let client = SupabaseClient::from_env()?;
-/// let auth = client.auth();
 ///
 /// // Sign in
-/// let session = auth.sign_in_with_password("user@example.com", "password").await?;
+/// let session = client.auth().sign_in_with_password("user@example.com", "password").await?;
 ///
-/// // Update client with token
-/// let mut client = client;
+/// // Store session for authenticated requests
 /// client.set_session(session);
 ///
 /// // Sign out
@@ -328,6 +326,51 @@ impl AuthService {
         // We can use serde_json::Value
         let _: serde_json::Value = self.client.handle_response(resp).await?;
 
+        Ok(())
+    }
+
+    /// Sends a password reset request to an email address.
+    ///
+    /// This sends a password recovery email to the user.
+    ///
+    /// # Arguments
+    ///
+    /// * `email` - User's email address
+    /// * `redirect_to` - URL to redirect to after clicking the link (optional)
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())` if the recovery email was successfully sent.
+    pub async fn reset_password_for_email(
+        &self,
+        email: &str,
+        redirect_to: Option<&str>,
+    ) -> Result<()> {
+        let mut payload = serde_json::json!({
+            "email": email,
+        });
+
+        if let Some(r) = redirect_to {
+            payload["options"] = serde_json::json!({
+                "email_redirect_to": r
+            });
+        }
+
+        let resp = self
+            .client
+            .inner
+            .http
+            .post(format!("{}/auth/v1/recover", self.client.inner.url))
+            .header("apikey", &self.client.inner.key)
+            .json(&payload)
+            .send()
+            .await
+            .map_err(|e| SupaError::AuthError {
+                message: format!("Reset password for email failed: {}", e),
+            })?;
+
+        // The endpoint usually returns empty JSON {} on success
+        let _: serde_json::Value = self.client.handle_response(resp).await?;
         Ok(())
     }
 
